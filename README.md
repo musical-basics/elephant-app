@@ -85,6 +85,8 @@ See [docs/SUPABASE.md](docs/SUPABASE.md) for schema, email redirects, environmen
 
 Vercel uses the Vite preset, `npm run build`, and `dist`. `vercel.json` provides SPA fallback routing and basic response headers. The supplied Supabase project is shared with another app, so its existing authentication settings must be preserved when adding Elephant's redirect URLs.
 
+For Lionel's Personal Dashboard, a launch agent on his Mac runs `scripts/dashboard/meetings.mjs` at 12:10 AM Eastern and writes that day's calendar items to `~/.config/lionel-dashboard/schedule/<date>.json`: each one's time and a short label with who it is with left out (anything in parentheses or after "with"). It only reads the workspace, and the file never goes into git. The plist and install steps are in `scripts/dashboard/launchd/`.
+
 The app has no service worker or automatic conflict merging. Offline edits need an already-open page; download a JSON backup to protect edits that have not synced. Daily R2 backups protect the synced database. Confirm actual sign-in email delivery with the project's email provider before inviting users.
 
 ## Source materials

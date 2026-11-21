@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Daily 00:10 export of today's Elephant meetings for Lionel's Personal Dashboard (command center brief #1847), into
+  ~/.config/lionel-dashboard/schedule/<YYYY-MM-DD>.json: times and short labels only, private to this Mac. Read-only on
+  the workspace. The Mac's clock is New York time, so 00:10 is 12:10 AM ET; a run the Mac slept through starts at the
+  next wake and still writes that day's file.
+  Install:   cp scripts/dashboard/launchd/com.elephant.dashboard-meetings.plist ~/Library/LaunchAgents/
+             launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.elephant.dashboard-meetings.plist
+  Run now:   launchctl kickstart gui/$(id -u)/com.elephant.dashboard-meetings
+  Check:     tail ~/Library/Logs/elephant-dashboard-meetings.log   (the script's dry-run flag prints instead of writing)
+  Remove:    launchctl bootout gui/$(id -u)/com.elephant.dashboard-meetings && rm ~/Library/LaunchAgents/com.elephant.dashboard-meetings.plist
+  Paths are Lionel's laptop's (node from nvm; this repo's main checkout, so it runs what has landed on main).
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.elephant.dashboard-meetings</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/lionelyu/.nvm/versions/node/v22.21.1/bin/node</string>
+    <string>/Users/lionelyu/Documents/New Version/elephant-app/scripts/dashboard/meetings.mjs</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>NODE_OPTIONS</key>
+    <string>--network-family-autoselection-attempt-timeout=2000</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>0</integer>
+    <key>Minute</key>
+    <integer>10</integer>
+  </dict>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>Nice</key>
+  <integer>19</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/lionelyu/Library/Logs/elephant-dashboard-meetings.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/lionelyu/Library/Logs/elephant-dashboard-meetings.log</string>
+</dict>
+</plist>
