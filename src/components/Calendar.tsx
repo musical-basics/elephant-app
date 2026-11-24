@@ -17,7 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import Sheet from "./Sheet";
-import { localDateKey } from "../lib/schedule";
+import { calendarStartDate, localDateKey } from "../lib/schedule";
 import type { ScheduledItem } from "../lib/schedule";
 import { PIANO_STUDIO_URL } from "../lib/pianoLessons";
 import type { LessonCompletion, PianoLesson } from "../lib/pianoLessons";
@@ -59,6 +59,7 @@ export default function Calendar({
   onDeleteDeadline,
   onToggleDeadline,
   onOpenProject,
+  linkedDate,
 }: {
   items: ScheduledItem[];
   /** Repeating items from Routine, shown every week but never stored per date. */
@@ -79,14 +80,17 @@ export default function Calendar({
   onDeleteDeadline: (deadline: Deadline) => void;
   onToggleDeadline: (deadline: Deadline) => void;
   onOpenProject: (projectId: string) => void;
+  /** YYYY-MM-DD from the link (#/still/calendar/2026-11-24): the day to open on instead of today. */
+  linkedDate?: string;
 }) {
   const [completing, setCompleting] = useState<PianoLesson | null>(null);
   const [selectedDate, setSelectedDate] = useState(() =>
-    localDateKey(new Date(now)),
+    calendarStartDate(linkedDate, now),
   );
-  const [month, setMonth] = useState(
-    () => new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1),
-  );
+  const [month, setMonth] = useState(() => {
+    const start = new Date(`${selectedDate}T12:00:00`);
+    return new Date(start.getFullYear(), start.getMonth(), 1);
+  });
   const today = localDateKey(new Date(now));
   // Pad the visible grid by a day for studio-to-viewer date changes. Eastern
   // and Pacific studio times are within 22 hours of every viewer zone, so a

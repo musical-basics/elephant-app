@@ -179,6 +179,20 @@ export function localDateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+/** The day a calendar link like #/still/calendar/2026-11-24 opens on; today when it has none or a bad one. */
+export function calendarStartDate(
+  linked: string | undefined,
+  now: number,
+): string {
+  if (
+    linked &&
+    /^\d{4}-\d{2}-\d{2}$/.test(linked) &&
+    localDateKey(new Date(`${linked}T12:00:00`)) === linked
+  )
+    return linked;
+  return localDateKey(new Date(now));
+}
+
 export function localTimeValue(date: Date): string {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }

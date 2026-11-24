@@ -1539,6 +1539,8 @@ export default function App({
 
               {screen === "calendar" && (
                 <Calendar
+                  key={projectId ?? "today"}
+                  linkedDate={projectId}
                   items={state.scheduledItems}
                   weeklyItems={state.weeklyItems ?? []}
                   onOpenRoutine={() => navigate("routine")}

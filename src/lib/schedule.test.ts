@@ -8,6 +8,7 @@ import {
 } from "./model";
 import {
   acknowledgeReminder,
+  calendarStartDate,
   deleteScheduledItem,
   getActiveReminder,
   getDueReminder,
@@ -31,6 +32,16 @@ beforeEach(() => {
   vi.setSystemTime(atMinutesBefore(240));
 });
 afterEach(() => vi.useRealTimers());
+
+describe("calendar links to a day", () => {
+  it("opens on the linked day, and on today without a valid one", () => {
+    const today = new Date(2026, 10, 23, 23, 45).getTime();
+    expect(calendarStartDate("2026-11-24", today)).toBe("2026-11-24");
+    expect(calendarStartDate(undefined, today)).toBe("2026-11-23");
+    expect(calendarStartDate("2026-02-31", today)).toBe("2026-11-23");
+    expect(calendarStartDate("tomorrow", today)).toBe("2026-11-23");
+  });
+});
 
 describe("a separate scheduled timeline", () => {
   it("saves dates without inserting scheduled work into items or queue", () => {
