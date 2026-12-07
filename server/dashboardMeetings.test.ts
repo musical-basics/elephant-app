@@ -44,4 +44,54 @@ describe("dashboard meetings", () => {
     expect(() => dashboardMeetings(undefined, "2026-11-21", now)).toThrow();
     expect(dashboardMeetings([], "2026-11-21", now).meetings_today).toBe(0);
   });
+
+  it("merges Google Calendar events, sanitizes names, includes all-day items, and deduplicates matching Elephant entries", () => {
+    const dec7 = new Date("2026-12-07T05:10:00.000Z");
+    const elephantItems = [
+      {
+        title: "Zoom call with Someone",
+        scheduledAt: "2026-12-08T00:15:00.000Z", // 7:15 PM EST Dec 7
+        completedAt: null,
+      },
+      {
+        title: "Strawberry coaching with John",
+        scheduledAt: "2026-12-07T22:00:00.000Z", // 5:00 PM EST Dec 7
+        completedAt: null,
+      },
+    ];
+    const googleEvents = [
+      {
+        title: "Strawberry coaching with John B. (ACC)",
+        scheduledAt: "2026-12-07T22:00:00.000Z", // duplicate of Elephant entry at 5:00 PM
+        allDay: false,
+      },
+      {
+        title: "Dentist checkup (Dr. Smith)",
+        scheduledAt: "2026-12-07T16:30:00.000Z", // 11:30 AM EST Dec 7
+        allDay: false,
+      },
+      {
+        title: "Studio Maintenance Day",
+        scheduledAt: "2026-12-07T00:00:00.000Z",
+        allDay: true,
+        allDayDate: "2026-12-07",
+      },
+      {
+        title: "Tomorrow Event",
+        scheduledAt: "2026-12-08T15:00:00.000Z", // Dec 8 10 AM EST
+        allDay: false,
+      },
+    ];
+    expect(dashboardMeetings(elephantItems, "2026-12-07", dec7, googleEvents)).toEqual({
+      as_of: "2026-12-07T05:10:00.000Z",
+      date: "2026-12-07",
+      meetings_today: 4,
+      meetings: [
+        { time: "All day", label: "Studio Maintenance Day", done: false },
+        { time: "11:30 AM", label: "Dentist checkup", done: false },
+        { time: "5:00 PM", label: "Strawberry coaching", done: false },
+        { time: "7:15 PM", label: "Zoom call", done: false },
+      ],
+    });
+  });
 });

@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock3,
   ExternalLink,
+  MapPin,
   Music2,
   Pencil,
   Plus,
@@ -15,6 +16,7 @@ import {
   RotateCcw,
   RefreshCw,
   Trash2,
+  Video,
 } from "lucide-react";
 import Sheet from "./Sheet";
 import { calendarStartDate, localDateKey } from "../lib/schedule";
@@ -22,6 +24,8 @@ import type { ScheduledItem } from "../lib/schedule";
 import { PIANO_STUDIO_URL } from "../lib/pianoLessons";
 import type { LessonCompletion, PianoLesson } from "../lib/pianoLessons";
 import { usePianoLessons } from "../lib/usePianoLessons";
+import type { GoogleCalendarEvent } from "../lib/googleCalendar";
+import { useGoogleCalendar } from "../lib/useGoogleCalendar";
 import type { LocalPianoConnection } from "../lib/localPianoConnection";
 import { weeklyOccurrences } from "../lib/routine";
 import type { WeeklyItem, WeeklyOccurrence } from "../lib/routine";
@@ -29,16 +33,35 @@ import type { Deadline, DeadlineEntry } from "../lib/deadlines";
 import { DayDeadlines, DeadlinesPanel } from "./Deadlines";
 import "./Calendar.css";
 
-type CalendarEntry = ScheduledItem | PianoLesson | WeeklyOccurrence;
+type CalendarEntry =
+  | ScheduledItem
+  | PianoLesson
+  | GoogleCalendarEvent
+  | WeeklyOccurrence;
 function isLesson(item: CalendarEntry): item is PianoLesson {
   return "source" in item && item.source === "piano-studio";
+}
+function isGoogleEvent(item: CalendarEntry): item is GoogleCalendarEvent {
+  return "source" in item && item.source === "google-calendar";
 }
 function isWeekly(item: CalendarEntry): item is WeeklyOccurrence {
   return "source" in item && item.source === "weekly";
 }
 function isCompleted(item: CalendarEntry): boolean {
-  if (isWeekly(item)) return false;
+  if (isWeekly(item) || isGoogleEvent(item)) return false;
   return isLesson(item) ? item.status === "completed" : !!item.completedAt;
+}
+function entryDateKey(item: CalendarEntry): string {
+  if (isGoogleEvent(item) && item.allDay && item.allDayDate) {
+    return item.allDayDate;
+  }
+  return localDateKey(new Date(item.scheduledAt));
+}
+function entrySortKey(item: CalendarEntry): number {
+  if (isGoogleEvent(item) && item.allDay && item.allDayDate) {
+    return Date.parse(`${item.allDayDate}T00:00:00`) - 1;
+  }
+  return Date.parse(item.scheduledAt);
 }
 
 export default function Calendar({
@@ -84,6 +107,8 @@ export default function Calendar({
   linkedDate?: string;
 }) {
   const [completing, setCompleting] = useState<PianoLesson | null>(null);
+  const [inspectingGoogle, setInspectingGoogle] =
+    useState<GoogleCalendarEvent | null>(null);
   const [selectedDate, setSelectedDate] = useState(() =>
     calendarStartDate(linkedDate, now),
   );
@@ -105,42 +130,54 @@ export default function Calendar({
     month.getMonth(),
     43 - month.getDay(),
   );
+  const rangeFrom = localDateKey(first);
+  const rangeTo = localDateKey(last);
   const piano = usePianoLessons(
     accessToken,
-    localDateKey(first),
-    localDateKey(last),
+    rangeFrom,
+    rangeTo,
+    localPiano.key,
+  );
+  const google = useGoogleCalendar(
+    accessToken,
+    rangeFrom,
+    rangeTo,
     localPiano.key,
   );
   const hasPianoConnection = Boolean(accessToken || localPiano.key);
   const ordered: CalendarEntry[] = [
     ...items,
     ...(piano.feed?.lessons ?? []),
+    ...(google.feed?.events ?? []),
     ...weeklyOccurrences(
       weeklyItems,
       first,
       Math.round((last.getTime() - first.getTime()) / 86_400_000) + 1,
     ),
-  ].sort(
-    (a, b) =>
-      Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt) ||
-      a.id.localeCompare(b.id),
-  );
+  ].sort((a, b) => {
+    const dayCmp = entryDateKey(a).localeCompare(entryDateKey(b));
+    if (dayCmp !== 0) return dayCmp;
+    const aAllDay = isGoogleEvent(a) && a.allDay ? 0 : 1;
+    const bAllDay = isGoogleEvent(b) && b.allDay ? 0 : 1;
+    if (aAllDay !== bAllDay) return aAllDay - bAllDay;
+    return entrySortKey(a) - entrySortKey(b) || a.id.localeCompare(b.id);
+  });
   const selectedItems = ordered.filter(
-    (item) => localDateKey(new Date(item.scheduledAt)) === selectedDate,
+    (item) => entryDateKey(item) === selectedDate,
   );
   const upcoming = ordered
-    .filter(
-      (item) =>
-        // Weekly items are predictable; keep this list for one-off plans.
-        !isWeekly(item) &&
-        !isCompleted(item) &&
-        Date.parse(item.scheduledAt) >= now &&
-        localDateKey(new Date(item.scheduledAt)) !== selectedDate,
-    )
+    .filter((item) => {
+      // Weekly items are predictable; keep this list for one-off plans.
+      if (isWeekly(item) || isCompleted(item)) return false;
+      const itemDay = entryDateKey(item);
+      if (itemDay === selectedDate) return false;
+      if (isGoogleEvent(item) && item.allDay) return itemDay >= today;
+      return Date.parse(item.scheduledAt) >= now;
+    })
     .slice(0, 5);
   const counts = new Map<string, number>();
   for (const item of ordered) {
-    const key = localDateKey(new Date(item.scheduledAt));
+    const key = entryDateKey(item);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   const dueCounts = new Map<string, number>();
@@ -231,6 +268,34 @@ export default function Calendar({
               <RefreshCw size={17} />
             </button>
           )}
+        </section>
+      )}
+      {hasPianoConnection && (google.feed?.connected || google.error) && (
+        <section
+          className="calendar-studio calendar-google-status"
+          aria-label="Google Calendar connection"
+        >
+          <CalendarDays size={19} aria-hidden="true" />
+          <div>
+            <strong>Google Calendar</strong>
+            <p role="status">
+              {google.error
+                ? `${google.error}${google.feed ? " Showing the last loaded events." : ""}`
+                : google.loading && !google.feed
+                  ? "Refreshing Google Calendar…"
+                  : google.feed?.warnings?.length
+                    ? `${google.feed.warnings.join(" ")} · Updated ${new Date(google.feed.fetchedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`
+                    : `Google Calendar syncs automatically (read-only) · Updated ${new Date(google.feed!.fetchedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`}
+            </p>
+          </div>
+          <button
+            className="icon-button"
+            aria-label="Refresh Google Calendar"
+            disabled={google.loading}
+            onClick={google.refresh}
+          >
+            <RefreshCw size={17} />
+          </button>
         </section>
       )}
       <div className="calendar-layout">
@@ -362,14 +427,25 @@ export default function Calendar({
             <ol className="schedule-list">
               {selectedItems.map((item) => (
                 <li
-                  className={`schedule-row${isCompleted(item) ? " is-completed" : ""}${isLesson(item) ? " is-lesson" : ""}${isWeekly(item) ? " is-weekly" : ""}`}
+                  className={`schedule-row${isCompleted(item) ? " is-completed" : ""}${isLesson(item) ? " is-lesson" : ""}${isGoogleEvent(item) ? " is-google" : ""}${isWeekly(item) ? " is-weekly" : ""}`}
                   key={item.id}
                 >
-                  <time dateTime={item.scheduledAt}>
-                    {new Date(item.scheduledAt).toLocaleTimeString(undefined, {
-                      hour: "numeric",
-                      minute: "2-digit",
-                    })}
+                  <time
+                    dateTime={
+                      isGoogleEvent(item) && item.allDay && item.allDayDate
+                        ? item.allDayDate
+                        : item.scheduledAt
+                    }
+                  >
+                    {isGoogleEvent(item) && item.allDay
+                      ? "All day"
+                      : new Date(item.scheduledAt).toLocaleTimeString(
+                          undefined,
+                          {
+                            hour: "numeric",
+                            minute: "2-digit",
+                          },
+                        )}
                   </time>
                   <div className="schedule-item-body">
                     {isWeekly(item) ? (
@@ -385,6 +461,56 @@ export default function Calendar({
                           {new Date(item.scheduledAt).toLocaleDateString(
                             undefined,
                             { weekday: "long" },
+                          )}
+                        </p>
+                      </>
+                    ) : isGoogleEvent(item) ? (
+                      <>
+                        <button
+                          className="schedule-title"
+                          title={
+                            [item.location, item.description]
+                              .filter(Boolean)
+                              .join(" — ") || item.calendarName
+                          }
+                          onClick={() => setInspectingGoogle(item)}
+                        >
+                          {item.title}
+                        </button>
+                        {!item.allDay &&
+                          Date.parse(item.endsAt) >
+                            Date.parse(item.scheduledAt) && (
+                            <p>
+                              Ends{" "}
+                              {new Date(item.endsAt).toLocaleTimeString(
+                                undefined,
+                                {
+                                  hour: "numeric",
+                                  minute: "2-digit",
+                                },
+                              )}
+                            </p>
+                          )}
+                        {item.location && (
+                          <p className="schedule-google-meta">
+                            <MapPin size={12} /> {item.location}
+                          </p>
+                        )}
+                        <p className="schedule-google-source">
+                          <span className="google-cal-badge">
+                            <CalendarDays size={11} />
+                            {item.calendarName}
+                          </span>
+                          {item.meetingUrl && (
+                            <a
+                              className="schedule-join-link"
+                              href={item.meetingUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              <Video size={12} /> Join{" "}
+                              <ExternalLink size={11} />
+                            </a>
                           )}
                         </p>
                       </>
@@ -493,21 +619,21 @@ export default function Calendar({
                 <button
                   key={item.id}
                   onClick={() => {
-                    const day = new Date(item.scheduledAt);
-                    setSelectedDate(localDateKey(day));
-                    setMonth(new Date(day.getFullYear(), day.getMonth(), 1));
+                    showDay(entryDateKey(item));
                   }}
                 >
                   <Clock3 size={16} />
                   <span>
                     <strong>{item.title}</strong>
                     <small>
-                      {new Date(item.scheduledAt).toLocaleString(undefined, {
-                        month: "short",
-                        day: "numeric",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
+                      {isGoogleEvent(item) && item.allDay && item.allDayDate
+                        ? `${new Date(`${item.allDayDate}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })} · All day`
+                        : new Date(item.scheduledAt).toLocaleString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}
                     </small>
                   </span>
                   <ChevronRight size={16} />
@@ -532,7 +658,81 @@ export default function Calendar({
           }}
         />
       )}
+      {inspectingGoogle && (
+        <GoogleEventSheet
+          event={inspectingGoogle}
+          onClose={() => setInspectingGoogle(null)}
+        />
+      )}
     </div>
+  );
+}
+
+function GoogleEventSheet({
+  event,
+  onClose,
+}: {
+  event: GoogleCalendarEvent;
+  onClose: () => void;
+}) {
+  const when =
+    event.allDay && event.allDayDate
+      ? `${new Date(`${event.allDayDate}T12:00:00`).toLocaleDateString(undefined, {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+          year: "numeric",
+        })} · All day`
+      : `${new Date(event.scheduledAt).toLocaleString(undefined, {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })}${
+          Date.parse(event.endsAt) > Date.parse(event.scheduledAt)
+            ? ` – ${new Date(event.endsAt).toLocaleTimeString(undefined, {
+                hour: "numeric",
+                minute: "2-digit",
+              })}`
+            : ""
+        }`;
+  return (
+    <Sheet
+      title={event.title}
+      description={`Synced read-only from ${event.calendarName}. Edit or cancel this event in Google Calendar.`}
+      onClose={onClose}
+    >
+      <div className="sheet-form google-event-sheet">
+        <p className="lesson-complete-when">{when}</p>
+        {event.location && (
+          <p className="google-event-detail">
+            <MapPin size={14} />
+            <span>{event.location}</span>
+          </p>
+        )}
+        {event.meetingUrl && (
+          <a
+            className="primary-button compact google-event-join"
+            href={event.meetingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Video size={15} />
+            Join meeting
+            <ExternalLink size={13} />
+          </a>
+        )}
+        {event.description && (
+          <div className="google-event-description">{event.description}</div>
+        )}
+        <div className="sheet-actions">
+          <button type="button" className="secondary-button" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+    </Sheet>
   );
 }
 

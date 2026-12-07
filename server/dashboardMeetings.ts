@@ -44,30 +44,97 @@ export function meetingLabel(title: string): string {
   return label || "Meeting";
 }
 
+export interface DashboardExtraEvent {
+  title: string;
+  scheduledAt: string;
+  allDay?: boolean;
+  allDayDate?: string;
+  completedAt?: string | null;
+}
+
 export function dashboardMeetings(
   scheduledItems: unknown,
   date: string,
   now: Date,
+  extraEvents: DashboardExtraEvent[] = [],
 ): DashboardMeetings {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
     throw new Error("The date must be YYYY-MM-DD.");
   if (!Array.isArray(scheduledItems))
     throw new Error("The workspace has no scheduled items list.");
-  const meetings = scheduledItems
-    .flatMap((value) => {
-      const item = value as Record<string, unknown> | null;
-      if (typeof item?.title !== "string" || typeof item.scheduledAt !== "string")
-        return [];
-      const at = new Date(item.scheduledAt);
-      if (!Number.isFinite(at.getTime()) || easternDate(at) !== date) return [];
-      return [{ at, title: item.title, done: Boolean(item.completedAt) }];
-    })
-    .sort((a, b) => a.at.getTime() - b.at.getTime())
-    .map(({ at, title, done }) => ({
+
+  type Entry = {
+    allDay: boolean;
+    sortMs: number;
+    time: string;
+    label: string;
+    done: boolean;
+  };
+
+  const rawEntries: Entry[] = [];
+  for (const value of scheduledItems) {
+    const item = value as Record<string, unknown> | null;
+    if (typeof item?.title !== "string" || typeof item.scheduledAt !== "string")
+      continue;
+    const at = new Date(item.scheduledAt);
+    if (!Number.isFinite(at.getTime()) || easternDate(at) !== date) continue;
+    rawEntries.push({
+      allDay: false,
+      sortMs: at.getTime(),
       time: timeFormat.format(at),
-      label: meetingLabel(title),
-      done,
-    }));
+      label: meetingLabel(item.title),
+      done: Boolean(item.completedAt),
+    });
+  }
+
+  const seen = new Set(
+    rawEntries.map((e) => `${e.time}|${e.label.toLowerCase()}`),
+  );
+
+  for (const extra of extraEvents) {
+    if (typeof extra?.title !== "string") continue;
+    const label = meetingLabel(extra.title);
+    if (extra.allDay) {
+      const eventDate =
+        extra.allDayDate ||
+        (Number.isFinite(Date.parse(extra.scheduledAt))
+          ? extra.scheduledAt.slice(0, 10)
+          : "");
+      if (eventDate !== date) continue;
+      const key = `All day|${label.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rawEntries.push({
+        allDay: true,
+        sortMs: 0,
+        time: "All day",
+        label,
+        done: Boolean(extra.completedAt),
+      });
+      continue;
+    }
+    const at = new Date(extra.scheduledAt);
+    if (!Number.isFinite(at.getTime()) || easternDate(at) !== date) continue;
+    const time = timeFormat.format(at);
+    const key = `${time}|${label.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rawEntries.push({
+      allDay: false,
+      sortMs: at.getTime(),
+      time,
+      label,
+      done: Boolean(extra.completedAt),
+    });
+  }
+
+  const meetings = rawEntries
+    .sort((a, b) => {
+      if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+      return a.sortMs - b.sortMs || a.label.localeCompare(b.label);
+    })
+    .map(({ time, label, done }) => ({ time, label, done }));
+
   return {
     as_of: now.toISOString(),
     date,
