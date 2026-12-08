@@ -25,6 +25,7 @@ import { PIANO_STUDIO_URL } from "../lib/pianoLessons";
 import type { LessonCompletion, PianoLesson } from "../lib/pianoLessons";
 import { usePianoLessons } from "../lib/usePianoLessons";
 import type { GoogleCalendarEvent } from "../lib/googleCalendar";
+import { withoutStudioCopies } from "../lib/googleCalendar";
 import { useGoogleCalendar } from "../lib/useGoogleCalendar";
 import type { LocalPianoConnection } from "../lib/localPianoConnection";
 import { weeklyOccurrences } from "../lib/routine";
@@ -148,7 +149,7 @@ export default function Calendar({
   const ordered: CalendarEntry[] = [
     ...items,
     ...(piano.feed?.lessons ?? []),
-    ...(google.feed?.events ?? []),
+    ...withoutStudioCopies(google.feed?.events ?? [], piano.feed?.lessons ?? []),
     ...weeklyOccurrences(
       weeklyItems,
       first,

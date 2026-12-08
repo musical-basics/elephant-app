@@ -77,6 +77,11 @@ describe("dashboard meetings", () => {
         allDayDate: "2026-12-07",
       },
       {
+        title: "Someone Student - Piano Lesson",
+        scheduledAt: "2026-12-07T20:00:00.000Z", // a lesson: never on the dashboard
+        allDay: false,
+      },
+      {
         title: "Tomorrow Event",
         scheduledAt: "2026-12-08T15:00:00.000Z", // Dec 8 10 AM EST
         allDay: false,

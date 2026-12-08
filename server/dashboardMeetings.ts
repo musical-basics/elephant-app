@@ -93,6 +93,8 @@ export function dashboardMeetings(
 
   for (const extra of extraEvents) {
     if (typeof extra?.title !== "string") continue;
+    // Lessons aren't meetings, and Piano Studio's lesson events carry the student's name ("Name - Piano Lesson").
+    if (/\bpiano lesson\b/i.test(extra.title)) continue;
     const label = meetingLabel(extra.title);
     if (extra.allDay) {
       const eventDate =

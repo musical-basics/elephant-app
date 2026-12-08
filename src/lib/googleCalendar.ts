@@ -19,3 +19,17 @@ export interface GoogleCalendarFeed {
   fetchedAt: string;
   warnings?: string[];
 }
+
+/**
+ * Drop Google events that are Piano Studio's own copies of a lesson Elephant already shows from Piano Studio:
+ * a timed event starting at the same moment as a lesson.
+ */
+export function withoutStudioCopies(
+  events: GoogleCalendarEvent[],
+  lessons: { scheduledAt: string }[],
+): GoogleCalendarEvent[] {
+  const lessonStarts = new Set(lessons.map((lesson) => Date.parse(lesson.scheduledAt)));
+  return events.filter(
+    (event) => event.allDay || !lessonStarts.has(Date.parse(event.scheduledAt)),
+  );
+}
